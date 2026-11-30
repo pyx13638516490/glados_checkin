@@ -571,11 +571,20 @@ def main():
         # cooperate 的 context 会过期（报 control context no longer belongs），
         # 点击失败必须重新 sync —— 每次 sync 的 ref 都不一样，不能复用。
         clicked = False
-        for attempt in range(6):
+        empty = 0
+        for attempt in range(8):
             ctx, text = coop()
             if not text:
-                log(f"观察文本为空（第 {attempt + 1} 次），等 4 秒再看")
-                time.sleep(4)
+                empty += 1
+                log(f"观察文本为空（第 {attempt + 1} 次，累计 {empty} 次）")
+                # 2026-11-30：Chrome 刚启动时 cooperate 可能连续返回空文本，
+                # 6 次 24 秒都没恢复，重跑一次却第一次就成功 —— 所以重新加载页面。
+                if empty in (3, 6):
+                    log("重新加载页面后再试")
+                    run_bsk(["navigate", "--session", session, URL])
+                    time.sleep(12)
+                else:
+                    time.sleep(4)
                 continue
             btn = re.search(r'(@e\d+) button "Checkin"', text)
             if btn:
