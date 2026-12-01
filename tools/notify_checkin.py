@@ -111,12 +111,19 @@ def push(sendkey, title, body):
 
 
 def main():
+    import argparse
+
+    ap = argparse.ArgumentParser(description="查询 GLaDOS 签到状态（只读，不签到）")
+    ap.add_argument("--no-push", action="store_true",
+                    help="只打印不推送（调试时用，避免和真正的签到通知混淆）")
+    args = ap.parse_args()
+
     cookie = load_cookie()
     if not cookie:
         log(f"缺少 cookie：请放到 {COOKIE_FILE}（整行 Cookie）")
         return 2
 
-    sendkey = load_sendkey()
+    sendkey = None if args.no_push else load_sendkey()
 
     try:
         status, data = query_points(cookie)
