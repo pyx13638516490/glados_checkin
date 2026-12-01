@@ -158,7 +158,10 @@ def ensure_chrome():
                 return False
             code, bout = run_bsk(["browsers", "--json"], timeout=15)
             if code == 0 and '"chrome"' in bout:
-                log("Chrome 已连接，扩展就绪")
+                log("Chrome 已连接，扩展就绪，再等 20 秒让页面稳定")
+                # 2026-11-30 / 12-01 实测：Chrome 刚起来那几十秒 cooperate
+                # 会连续返回空观察，等一下再操作能显著降低失败率。
+                time.sleep(20)
                 return True
         log("Chrome 已启动，但扩展 40 秒内没连上（继续交给 pick_browser 判断）")
         return True
@@ -366,6 +369,7 @@ def report_api(sendkey, state, res):
         "date": datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d"),
         "points": points if isinstance(points, int) else prev_points,
         "streak": streak,
+        "status": res.get("status"),
     })
     return rc
 
@@ -463,6 +467,15 @@ def try_refresh_cookie():
 def main():
     sendkey = load_sendkey()
     state = load_state()
+
+    # 补跑任务（18:45）专用：今天已经成功过就静默退出，避免重复推送。
+    # 需要靠 state 里的 status 区分「真签上了」和「未确认」，否则会把失败当成功跳过。
+    if os.getenv("GLADOS_CATCHUP") == "1":
+        today = datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d")
+        if state.get("date") == today and state.get("status") in ("ok", "repeated"):
+            log("补跑：今天已签到成功，跳过")
+            return 0
+        log("补跑：今天还没确认成功，开始重跑")
 
     # ---------- 第一阶段：纯 HTTP API（默认路径） ----------
     # 不碰浏览器：没有 daemon、没有 Chrome 前台、没有 cooperate context。
@@ -681,6 +694,7 @@ def main():
             "date": datetime.now(timezone(timedelta(hours=8))).strftime("%Y-%m-%d"),
             "points": int(float(points)) if points else prev_points,
             "streak": int(float(streak)) if streak else state.get("streak"),
+            "status": "ok" if (got or (gained is not None and gained > 0)) else "unknown",
         })
         return rc
 
